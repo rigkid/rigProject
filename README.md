@@ -81,7 +81,7 @@ Pass the document pack's registry when available. Relationship still remaps by C
 
 ```bash
 cmake -S examples/document -B examples/document/build
-cmake --build examples/document/build --target document
+cmake --build examples/document/build --target example-document
 ```
 
 ## Style

@@ -8,6 +8,6 @@ On run, saves then reloads `<execDir>/data/show.rig`.
 
 ```bash
 cmake -S . -B build
-cmake --build build --target document
-./build/bin/document/document
+cmake --build build --target example-document
+./build/bin/example-document
 ```
