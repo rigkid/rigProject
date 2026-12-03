@@ -27,6 +27,7 @@
 #include "CRenderMaterial.h"
 #include "CRing.h"
 #include "CSelectable.h"
+#include "CSpatialFrame.h"
 #include "CSpline.h"
 #include "CSpline3d.h"
 #include "CStar.h"
@@ -38,6 +39,7 @@
 #include "PrimitiveBounds.h"
 #include "EntityIdRemap.h"
 #include "ProjectJson.h"
+#include "SpatialFrameConvert.h"
 #include "rig/create.h"
 
 #include <glm/glm.hpp>
@@ -121,6 +123,32 @@ void applyTransform(rigkit::ecs::CTransform& t, const json& comps) {
 	if (tr.contains("rotation")) {
 		t.setRotationQuat(quatFromJson(tr["rotation"]));
 	}
+}
+
+rigkit::ecs::CSpatialFrame parseSpatialFrame(const json& fj) {
+	rigkit::ecs::CSpatialFrame f;
+	if (fj.contains("space") && fj["space"].is_string()) {
+		f.space = rigkit::ecs::CSpatialFrame::spaceFromId(fj["space"].get<std::string>());
+	}
+	if (fj.contains("unit") && fj["unit"].is_string()) {
+		f.unit = fj["unit"].get<std::string>();
+	}
+	if (fj.contains("up") && fj["up"].is_string()) {
+		f.up = rigkit::ecs::CSpatialFrame::axisFromId(fj["up"].get<std::string>());
+	}
+	if (fj.contains("right") && fj["right"].is_string()) {
+		f.right = rigkit::ecs::CSpatialFrame::axisFromId(fj["right"].get<std::string>());
+	}
+	if (fj.contains("forward") && fj["forward"].is_string()) {
+		f.forward = rigkit::ecs::CSpatialFrame::axisFromId(fj["forward"].get<std::string>());
+	}
+	if (fj.contains("handedness") && fj["handedness"].is_string()) {
+		f.handedness = rigkit::ecs::CSpatialFrame::handedFromId(fj["handedness"].get<std::string>());
+	}
+	if (fj.contains("frontFace") && fj["frontFace"].is_string()) {
+		f.frontFace = rigkit::ecs::CSpatialFrame::frontFromId(fj["frontFace"].get<std::string>());
+	}
+	return f;
 }
 
 rigkit::ecs::CMesh meshFromPoints2(const std::vector<glm::vec2>& pts, bool closed) {
@@ -216,11 +244,13 @@ rigkit::ecs::CMesh meshFromContract(const json& meshJson) {
 const std::unordered_set<std::string> kKnown = {
 	"rig.meta.named",
 	"rig.spatial.transform",
+	"rig.spatial.frame",
 	"rig.spatial.relationship",
 	"rig.spatial.anchor",
 	"rig.spatial.camera",
 	"rig.spatial.group",
 	"rig.spatial.layer",
+	"rig.spatial.vertex",
 	"rig.render.visibility",
 	"rig.interact.selectable",
 	"rig.paint.fill_stroke",
@@ -656,6 +686,10 @@ ContractImportResult importContractJsonImpl(rigkit::MEcs& ecs, const std::string
 				ecs.addComponent(entity, a);
 			}
 
+			if (comps.contains("rig.spatial.frame") && comps["rig.spatial.frame"].is_object()) {
+				ecs.addComponent(entity, parseSpatialFrame(comps["rig.spatial.frame"]));
+			}
+
 			if (comps.contains("rig.pixel.palette")) {
 				const auto& pal = comps["rig.pixel.palette"];
 				rigkit::ecs::CPalette palette = rigkit::ecs::CPalette::default16();
@@ -823,12 +857,9 @@ ContractImportResult importContractJsonImpl(rigkit::MEcs& ecs, const std::string
 				}
 				++result.geometryCount;
 			}
-			if (ecs.hasComponent<rigkit::ecs::CLight>(entity)) {
-				auto& L = ecs.getComponent<rigkit::ecs::CLight>(entity);
-				if (L.type == rigkit::ecs::CLight::Type::Directional) {
-					auto& xf = ecs.getComponent<rigkit::ecs::CTransform>(entity);
-					aimDirectionalAtOrigin(xf);
-				}
+			if (comps.contains("rig.spatial.frame") && comps["rig.spatial.frame"].is_object() &&
+				!ecs.hasComponent<rigkit::ecs::CSpatialFrame>(entity)) {
+				ecs.addComponent(entity, parseSpatialFrame(comps["rig.spatial.frame"]));
 			}
 			continue;
 		}
@@ -924,10 +955,6 @@ ContractImportResult importContractJsonImpl(rigkit::MEcs& ecs, const std::string
 			L.range = light.value("range", L.range);
 			L.innerConeDegrees = light.value("innerConeDegrees", L.innerConeDegrees);
 			L.outerConeDegrees = light.value("outerConeDegrees", L.outerConeDegrees);
-			if (L.type == rigkit::ecs::CLight::Type::Directional) {
-				aimDirectionalAtOrigin(transform);
-				ecs.getComponent<rigkit::ecs::CTransform>(entity) = transform;
-			}
 			ecs.addComponent(entity, L);
 		}
 
@@ -1177,8 +1204,8 @@ ContractImportResult importContractJsonImpl(rigkit::MEcs& ecs, const std::string
 			}
 		}
 		codecs->applyContractRemaps(ecs.registry(), nameByDocumentId);
-		// Handle-reference codecs (layout masters, story flows) stashed
-		// document ids during deserialize; resolve them now every entity
+		// Handle-reference codecs (layout masters, story flows, animation tracks)
+		// stashed document ids during deserialize; resolve them now every entity
 		// exists. Same rule: the codec owns its fields, this pack owns the map.
 		codecs->applyContractEntityResolutions(ecs.registry(), idMap);
 
@@ -1200,6 +1227,51 @@ ContractImportResult importContractJsonImpl(rigkit::MEcs& ecs, const std::string
 					ser.remapReferences(ecs.registry(), numericMap);
 				}
 			}
+		}
+	}
+
+	// Convert any foreign 3D root spatial frame (e.g. Blender +Z/+Y, Unreal LH +Z/+X cm cw)
+	// into RigKit's native 3D frame (right-handed, +Y up, -Z forward, ccw, metres).
+	// Runs after entity-reference resolution so animation tracks know their target entity.
+	{
+		std::vector<entt::entity> frameRoots;
+		for (auto entity : ecs.view<rigkit::ecs::CSpatialFrame>()) {
+			const bool parented = ecs.hasComponent<rigkit::ecs::CRelationship>(entity) &&
+								  ecs.getComponent<rigkit::ecs::CRelationship>(entity).parent !=
+									  entt::null;
+			if (!parented) {
+				frameRoots.push_back(entity);
+			}
+		}
+		const bool singleFrameRoot = frameRoots.size() == 1;
+		for (auto rootEntity : frameRoots) {
+			const auto frame = ecs.getComponent<rigkit::ecs::CSpatialFrame>(rootEntity);
+			if (frame.space != rigkit::ecs::CSpatialFrame::kSpace3D || !frame.isValid()) {
+				continue;
+			}
+			const std::string targetUnit = unitToMeters(frame.unit) > 0.f ? "m" : frame.unit;
+			const auto target = rigkit::ecs::CSpatialFrame::native3D(targetUnit);
+			if (frame != target) {
+				const int moved =
+					convertRootSubtree(ecs, rootEntity, frame, target, singleFrameRoot, codecs);
+				std::ostringstream note;
+				note << "converted 3D frame (" << frame.unit << " "
+					 << rigkit::ecs::CSpatialFrame::handedToId(frame.handedness) << " up="
+					 << rigkit::ecs::CSpatialFrame::axisToId(frame.up) << " fwd="
+					 << rigkit::ecs::CSpatialFrame::axisToId(frame.forward) << " "
+					 << rigkit::ecs::CSpatialFrame::frontToId(frame.frontFace)
+					 << ") to RigKit native 3D (" << moved << " entities)";
+				result.notes.push_back(note.str());
+			}
+		}
+	}
+
+	// Aim unrotated directional lights at the origin (after frame conversion so
+	// authored foreign rotations survive intact).
+	for (auto entity : ecs.view<rigkit::ecs::CLight, rigkit::ecs::CTransform>()) {
+		const auto& L = ecs.getComponent<rigkit::ecs::CLight>(entity);
+		if (L.type == rigkit::ecs::CLight::Type::Directional) {
+			aimDirectionalAtOrigin(ecs.getComponent<rigkit::ecs::CTransform>(entity));
 		}
 	}
 

@@ -40,6 +40,8 @@ add_library(${PACK_NAME} STATIC
 	src/rig/pages.h
 	src/ContractImport.cpp
 	src/ContractImport.h
+	src/SpatialFrameConvert.cpp
+	src/SpatialFrameConvert.h
 	src/Rigz.cpp
 	src/Rigz.h
 	src/CollectLinks.cpp

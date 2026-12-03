@@ -2,6 +2,7 @@
 
 #include "ecs/MEcs.h"
 #include "CTransient.h"
+#include "CSpatialFrame.h"
 #include "DocumentEnvelope.h"
 #include "EntityIdRemap.h"
 
@@ -44,8 +45,9 @@ void syncEnvelopeFromProject(const ecs::CProject& doc, ordered_json& envelope) {
 	envelope["format_major"] = kFormatMajor;
 	envelope["format_minor"] = kFormatMinor;
 	envelope["activePageIndex"] = doc.activePageIndex;
-	envelope["defaultUnit"] = doc.defaultUnit;
-	envelope["colorSpace"] = doc.colorSpace.empty() ? "srgb" : doc.colorSpace;
+	if (!doc.colorSpace.empty()) {
+		envelope["colorSpace"] = doc.colorSpace;
+	}
 	if (!doc.language.empty()) {
 		envelope["language"] = doc.language;
 	}
@@ -84,7 +86,7 @@ void applyEnvelopeToProject(ecs::CProject& doc, const ordered_json& envelope) {
 	doc.formatMinor = envelope.value("format_minor", doc.formatMinor);
 	doc.activePageIndex = envelope.value("activePageIndex", doc.activePageIndex);
 	doc.defaultUnit = envelope.value("defaultUnit", doc.defaultUnit);
-	doc.colorSpace = envelope.value("colorSpace", doc.colorSpace);
+	doc.colorSpace = envelope.value("colorSpace", std::string());
 	doc.language = envelope.value("language", doc.language);
 	doc.pdfX = envelope.value("pdfX", doc.pdfX);
 	doc.outputCondition = envelope.value("outputCondition", doc.outputCondition);
@@ -132,6 +134,10 @@ bool ProjectSerializer::buildDocumentJson(MEcs& ecs, ordered_json& root,
 	syncEnvelopeFromProject(*docPtr, root["document"]);
 
 	ordered_json entities = ordered_json::array();
+	bool hasAnySpatial = false;
+	bool hasAny3D = false;
+	bool hasAnyFrame = false;
+	size_t firstSpatialRootIdx = static_cast<size_t>(-1);
 	for (const entt::entity entity : m_registry.collectEntities(reg)) {
 		if (shouldSkipEntity(reg, entity)) {
 			continue;
@@ -164,10 +170,61 @@ bool ProjectSerializer::buildDocumentJson(MEcs& ecs, ordered_json& root,
 		if (components.empty() || (projectEntity && !wroteComponent)) {
 			continue;
 		}
+		// RigWorks 2.0.0: rig.layout.page requires rig.spatial.anchor on the same entity.
+		if (components.contains("rig.layout.page") && !components.contains("rig.spatial.anchor")) {
+			components["rig.spatial.anchor"] = ordered_json{{"point", "top-left"}};
+		}
+		bool entityIsSpatial = false;
+		for (auto it = components.begin(); it != components.end(); ++it) {
+			const std::string& k = it.key();
+			if (k == "rig.spatial.frame") {
+				hasAnyFrame = true;
+			}
+			if (k.rfind("rig.spatial.", 0) == 0 || k.rfind("rig.geometry.", 0) == 0 ||
+				k.rfind("rig.cad.", 0) == 0 || k == "rig.layout.page" ||
+				k == "rig.render.light" || k == "rig.pixel.canvas") {
+				entityIsSpatial = true;
+			}
+			if (k == "rig.geometry.mesh" || k == "rig.spatial.camera" ||
+				k == "rig.render.light" || k.rfind("rig.cad.", 0) == 0 ||
+				k == "rig.geometry.spline3d" || k == "rig.geometry.nurbs_surface") {
+				hasAny3D = true;
+			}
+		}
+		if (entityIsSpatial) {
+			hasAnySpatial = true;
+			const bool hasParent = components.contains("rig.spatial.relationship") &&
+								   components["rig.spatial.relationship"].contains("parent") &&
+								   !components["rig.spatial.relationship"]["parent"].is_null();
+			if (!hasParent && firstSpatialRootIdx == static_cast<size_t>(-1)) {
+				firstSpatialRootIdx = entities.size();
+			}
+		}
 		ordered_json entityObj;
 		entityObj["id"] = entityIdString(entity);
 		entityObj["components"] = std::move(components);
 		entities.push_back(std::move(entityObj));
+	}
+	// RigWorks 2.0.0: every spatial document requires an explicit root rig.spatial.frame.
+	if (hasAnySpatial && !hasAnyFrame && firstSpatialRootIdx < entities.size()) {
+		ordered_json frame = ordered_json::object();
+		const std::string unit =
+			docPtr->defaultUnit.empty() ? (hasAny3D ? "m" : "px") : docPtr->defaultUnit;
+		if (hasAny3D) {
+			frame["space"] = "3d";
+			frame["unit"] = unit;
+			frame["handedness"] = "right";
+			frame["up"] = "+y";
+			frame["forward"] = "-z";
+			frame["frontFace"] = "ccw";
+		} else {
+			frame["space"] = "2d";
+			frame["unit"] = unit;
+			frame["right"] = "+x";
+			frame["up"] = "-y";
+			frame["frontFace"] = "cw";
+		}
+		entities[firstSpatialRootIdx]["components"]["rig.spatial.frame"] = std::move(frame);
 	}
 	root["entities"] = std::move(entities);
 
@@ -282,6 +339,17 @@ bool ProjectSerializer::applyDocumentJson(MEcs& ecs, const ordered_json& root,
 
 	if (m_readRootExtension) {
 		m_readRootExtension(ecs, root);
+	}
+
+	// Mirror root rig.spatial.frame unit into the host session CProject::defaultUnit.
+	if (ecs::CProject* liveDoc = documentProject(ecs.registry())) {
+		for (entt::entity e : ecs.registry().view<ecs::CSpatialFrame>()) {
+			const auto& f = ecs.registry().get<ecs::CSpatialFrame>(e);
+			if (!f.unit.empty()) {
+				liveDoc->defaultUnit = f.unit;
+				break;
+			}
+		}
 	}
 
 	spdlog::info("[rigProject] loaded '{}' (entities={})",

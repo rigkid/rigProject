@@ -30,7 +30,10 @@ void addSerializer(
 		remapContractReferences = {},
 	std::function<void(entt::registry&, const std::unordered_map<std::string, entt::entity>&)>
 		resolveEntityReferences = {},
-	std::function<void(entt::registry&)> clearPendingEntityReferences = {}) {
+	std::function<void(entt::registry&)> clearPendingEntityReferences = {},
+	std::function<void(entt::registry&, const std::unordered_set<entt::entity>&,
+					   const SpatialFrameConversion&)>
+		convertSpatialFrame = {}) {
 	ComponentSerializer ser;
 	ser.name = key;
 	ser.schemaId = schemaId;
@@ -46,6 +49,7 @@ void addSerializer(
 	ser.remapContractReferences = std::move(remapContractReferences);
 	ser.resolveEntityReferences = std::move(resolveEntityReferences);
 	ser.clearPendingEntityReferences = std::move(clearPendingEntityReferences);
+	ser.convertSpatialFrame = std::move(convertSpatialFrame);
 	registry.registerSerializer(std::move(ser));
 }
 

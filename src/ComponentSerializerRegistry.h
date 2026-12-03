@@ -4,6 +4,7 @@
 #include <functional>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "EntityIdRemap.h"
@@ -11,6 +12,8 @@
 
 namespace rigkit {
 namespace project {
+
+struct SpatialFrameConversion;
 
 struct ComponentSerializer {
 	/// Registry-local name, also what the inspector shows.
@@ -58,6 +61,16 @@ struct ComponentSerializer {
 	 * stale pending refs on the same ECS (registry ctx survives @c clear()).
 	 */
 	std::function<void(entt::registry&)> clearPendingEntityReferences;
+	/**
+	 * @brief Optional spatial frame conversion hook invoked after foreign 3D import.
+	 * @details Receives the converted entity set (root and descendants, plus unparented
+	 * siblings when the document has a single frame root) and the linear conversion.
+	 * Codecs whose components hold 3D coordinates, orientations, or 4x4 matrices
+	 * (bind poses, skin inverseBind matrices, animation tracks) convert them here.
+	 */
+	std::function<void(entt::registry&, const std::unordered_set<entt::entity>&,
+					   const SpatialFrameConversion&)>
+		convertSpatialFrame;
 };
 
 /**
@@ -104,6 +117,16 @@ class ComponentSerializerRegistry {
 	 * @return How many codecs ran a clear.
 	 */
 	int clearContractEntityStaging(entt::registry& reg) const;
+
+	/**
+	 * @brief Run every codec's spatial-frame conversion hook for a foreign 3D frame.
+	 * @param members Entity set belonging to the converted frame root.
+	 * @param conversion Basis, unit-scale, and winding conversion into host native 3D.
+	 * @return How many codecs ran a conversion hook.
+	 */
+	int applySpatialFrameConversion(entt::registry& reg,
+									const std::unordered_set<entt::entity>& members,
+									const SpatialFrameConversion& conversion) const;
 
   private:
 	std::vector<ComponentSerializer> m_serializers;

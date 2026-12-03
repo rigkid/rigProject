@@ -104,5 +104,19 @@ int ComponentSerializerRegistry::clearContractEntityStaging(entt::registry& reg)
 	return applied;
 }
 
+int ComponentSerializerRegistry::applySpatialFrameConversion(
+	entt::registry& reg, const std::unordered_set<entt::entity>& members,
+	const SpatialFrameConversion& conversion) const {
+	int applied = 0;
+	for (const auto& ser : m_serializers) {
+		if (!ser.convertSpatialFrame) {
+			continue;
+		}
+		ser.convertSpatialFrame(reg, members, conversion);
+		++applied;
+	}
+	return applied;
+}
+
 } // namespace project
 } // namespace rigkit
