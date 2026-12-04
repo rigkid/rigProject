@@ -2,7 +2,7 @@
 
 ![preview](examples/document/img/preview.png)
 
-Host **project** envelope (`CProject` / `CPage` PODs) + `.rig` **document** IO, plus Contract `rig.*` import (`ContractImport.h`). Depends on rigComponent for registration order.
+Host **project** session and `.rig` **document** IO, plus Contract `rig.*` import (`ContractImport.h`). Envelope PODs (`CProject`, `CPage`, `FaceInsets`) live in **rigProjectComponent**.
 
 ## Pages
 
@@ -31,7 +31,7 @@ Pages sit under each other on a board group, centered in the view. Drag pans; wh
 ## Lingo: document vs project
 
 - **Document** = portable Contract JSON (`entities[].components` with `rig.*` schema ids). On disk that is a `.rig` file, or a `.rigz` ZIP when sidecar files travel with it. What RigViewer presents and RigPlayer plays.
-- **Project** = the host-side working envelope (`CProject` / `CPage`) inside a RigKit host session. This pack owns it.
+- **Project** = the host-side working envelope (`CProject` / `CPage`) inside a RigKit host session. **rigProjectComponent** holds those fields. This pack loads and saves them.
 
 Contract JSON is the only document dialect: what this pack writes is what RigViewer reads. `tools/contract_smoke` ("save is readable by Contract import") holds that seam shut.
 
@@ -46,7 +46,7 @@ A small document is one `.rig` file. When files travel with it, the Contract pac
 - Root shape: `{ "rig": "<contract version>", "document": {...}, "entities": [...] }`
 - Entity shape: `{ "id": "e12", "components": { "rig.spatial.transform": {...} } }` - the name rides in `rig.meta.named`
 - Every codec carries a schema id: `rig.*` where the Contract defines the shape, `x.<vendor>.*` for host-only data. Registration refuses a codec without one, so nothing reaches a file unlabelled.
-- **This pack walks codecs and owns the page envelope.** Floor sketch codecs file from **rigSystems**. Domain codecs file from the code pack that fulfills the POD (**rigManifold**, **rigAudio**, ...). Data packs announce the type; they do not own the JSON. Use `project::addSerializer` from the code pack's `setup()`.
+- **This pack walks the codec registry and writes the document.** Floor sketch codecs file from **rigSystems**. Domain codecs file from the code pack that fulfills the POD (**rigManifold**, **rigAudio**, ...). Data packs announce the type; they do not own the JSON. Use `project::addSerializer` from the code pack's `setup()`.
 - Skips: Selection (session), Canvas/Texture (non-portable), document metadata entity in `entities[]`
 - Optional root extension writer/reader for domain envelopes (e.g. plotter)
 

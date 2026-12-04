@@ -10,8 +10,8 @@
 namespace rigkit {
 
 /**
- * @brief Document/page data + JSON document load/save systems.
- * @details Depends on rigComponent for registration order.
+ * @brief .rig document load/save and the host project session.
+ * @details Envelope PODs (CProject, CPage, FaceInsets) live in rigProjectComponent.
  * Default file extension is `.rig` (override with setFileExtension, e.g. "rigdoc").
  * Reads and writes the JSON document. A `.rigz` is a ZIP with one `.rig` at the
  * archive root plus `data/`, and `data/` may contain further `.rig` files.

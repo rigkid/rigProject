@@ -5,7 +5,7 @@
   "version": "0.1.1",
   "author": "Rigkid",
   "license": "MIT Rigkid Contributors",
-  "description": "Host project envelope (CProject/CPage) + .rig document IO. Document = portable .rig (Contract JSON); project = host session.",
+  "description": "Host project session and .rig document IO. Envelope PODs live in rigProjectComponent. Document = portable .rig (Contract JSON); project = host session.",
   "dependencies": [
     {
       "name": "rigComponent",
