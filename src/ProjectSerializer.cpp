@@ -3,6 +3,7 @@
 #include "ecs/MEcs.h"
 #include "CTransient.h"
 #include "CSpatialFrame.h"
+#include "CodeAssets.h"
 #include "DocumentEnvelope.h"
 #include "EntityIdRemap.h"
 
@@ -358,6 +359,7 @@ bool ProjectSerializer::applyDocumentJson(MEcs& ecs, const ordered_json& root,
 }
 
 bool ProjectSerializer::save(MEcs& ecs, const std::string& path) const {
+	flushDirtyCodeAssets(ecs);
 	ordered_json root;
 	if (!buildDocumentJson(ecs, root, true)) {
 		return false;

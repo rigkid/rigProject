@@ -34,6 +34,10 @@ add_library(${PACK_NAME} STATIC
 	src/ComponentSerializerRegistry.h
 	src/AddSerializer.h
 	src/CoreSerializers.cpp
+	src/DocumentAssets.cpp
+	src/DocumentAssets.h
+	src/CodeAssets.cpp
+	src/CodeAssets.h
 	src/EntityIdRemap.cpp
 	src/EntityIdRemap.h
 	src/ProjectJson.h
