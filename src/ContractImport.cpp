@@ -798,6 +798,9 @@ ContractImportResult importContractJsonImpl(rigkit::MEcs& ecs, const std::string
 			if (ecs.hasComponent<rigkit::ecs::CPage>(entity)) {
 				ecs.getComponent<rigkit::ecs::CPage>(entity).name = name;
 			}
+			if (ecs.hasComponent<rigkit::ecs::CCode>(entity)) {
+				ecs.getComponent<rigkit::ecs::CCode>(entity).name = name;
+			}
 			if (!ecs.hasComponent<rigkit::ecs::CTransform>(entity)) {
 				rigkit::ecs::CTransform transform;
 				applyTransform(transform, comps);
