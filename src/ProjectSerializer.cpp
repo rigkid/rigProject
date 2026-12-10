@@ -1,11 +1,13 @@
 #include "ProjectSerializer.h"
 
 #include "ecs/MEcs.h"
-#include "CTransient.h"
 #include "CSpatialFrame.h"
+#include "CTransient.h"
 #include "CodeAssets.h"
 #include "DocumentEnvelope.h"
 #include "EntityIdRemap.h"
+
+#include <spdlog/spdlog.h>
 
 #include <chrono>
 #include <ctime>
@@ -103,6 +105,24 @@ void applyEnvelopeToProject(ecs::CProject& doc, const ordered_json& envelope) {
 
 } // namespace
 
+ComponentSerializerRegistry& ProjectSerializer::registry() {
+	if (m_ecs) {
+		return m_ecs->serializers();
+	}
+	static ComponentSerializerRegistry empty;
+	spdlog::error("[rigProject] serializer registry() before bindEcs");
+	return empty;
+}
+
+const ComponentSerializerRegistry& ProjectSerializer::registry() const {
+	if (m_ecs) {
+		return m_ecs->serializers();
+	}
+	static const ComponentSerializerRegistry empty;
+	spdlog::error("[rigProject] serializer registry() before bindEcs");
+	return empty;
+}
+
 bool ProjectSerializer::isProjectMetadataEntity(entt::registry& reg, entt::entity e) {
 	return e == documentEntity(reg) && reg.all_of<ecs::CProject>(e);
 }
@@ -134,12 +154,13 @@ bool ProjectSerializer::buildDocumentJson(MEcs& ecs, ordered_json& root,
 	root["rig"] = kContractVersion;
 	syncEnvelopeFromProject(*docPtr, root["document"]);
 
+	auto& codecs = ecs.serializers();
 	ordered_json entities = ordered_json::array();
 	bool hasAnySpatial = false;
 	bool hasAny3D = false;
 	bool hasAnyFrame = false;
 	size_t firstSpatialRootIdx = static_cast<size_t>(-1);
-	for (const entt::entity entity : m_registry.collectEntities(reg)) {
+	for (const entt::entity entity : codecs.collectEntities(reg)) {
 		if (shouldSkipEntity(reg, entity)) {
 			continue;
 		}
@@ -156,7 +177,7 @@ bool ProjectSerializer::buildDocumentJson(MEcs& ecs, ordered_json& root,
 		}
 
 		bool wroteComponent = false;
-		for (const auto& ser : m_registry.serializers()) {
+		for (const auto& ser : codecs.serializers()) {
 			if (!ser.hasComponent || !ser.hasComponent(reg, entity)) {
 				continue;
 			}
@@ -182,13 +203,13 @@ bool ProjectSerializer::buildDocumentJson(MEcs& ecs, ordered_json& root,
 				hasAnyFrame = true;
 			}
 			if (k.rfind("rig.spatial.", 0) == 0 || k.rfind("rig.geometry.", 0) == 0 ||
-				k.rfind("rig.cad.", 0) == 0 || k == "rig.layout.page" ||
-				k == "rig.render.light" || k == "rig.pixel.canvas") {
+				k.rfind("rig.cad.", 0) == 0 || k == "rig.layout.page" || k == "rig.render.light" ||
+				k == "rig.pixel.canvas") {
 				entityIsSpatial = true;
 			}
-			if (k == "rig.geometry.mesh" || k == "rig.spatial.camera" ||
-				k == "rig.render.light" || k.rfind("rig.cad.", 0) == 0 ||
-				k == "rig.geometry.spline3d" || k == "rig.geometry.nurbs_surface") {
+			if (k == "rig.geometry.mesh" || k == "rig.spatial.camera" || k == "rig.render.light" ||
+				k.rfind("rig.cad.", 0) == 0 || k == "rig.geometry.spline3d" ||
+				k == "rig.geometry.nurbs_surface") {
 				hasAny3D = true;
 			}
 		}
@@ -265,7 +286,8 @@ bool ProjectSerializer::applyDocumentJson(MEcs& ecs, const ordered_json& root,
 	ecs.clear();
 	// Registry ctx survives clear(); wipe staged layout/story refs before
 	// deserialize so a prior incomplete load cannot leak into this one.
-	m_registry.clearContractEntityStaging(ecs.registry());
+	auto& codecs = ecs.serializers();
+	codecs.clearContractEntityStaging(ecs.registry());
 	bindDocument(ecs.registry(), entt::null);
 
 	auto docEntity = ecs.createEntity("project");
@@ -309,7 +331,7 @@ bool ProjectSerializer::applyDocumentJson(MEcs& ecs, const ordered_json& root,
 		}
 
 		auto& reg = ecs.registry();
-		for (const auto& ser : m_registry.serializers()) {
+		for (const auto& ser : codecs.serializers()) {
 			if (!components.contains(ser.schemaId)) {
 				continue;
 			}
@@ -323,7 +345,7 @@ bool ProjectSerializer::applyDocumentJson(MEcs& ecs, const ordered_json& root,
 	}
 
 	remapEntityReferences(ecs.registry(), idMap);
-	for (const auto& ser : m_registry.serializers()) {
+	for (const auto& ser : codecs.serializers()) {
 		if (ser.remapReferences) {
 			ser.remapReferences(ecs.registry(), idMap);
 		}
@@ -335,7 +357,7 @@ bool ProjectSerializer::applyDocumentJson(MEcs& ecs, const ordered_json& root,
 		for (const auto& [saved, live] : idMap) {
 			stringMap[entityIdString(static_cast<entt::entity>(saved))] = live;
 		}
-		m_registry.applyContractEntityResolutions(ecs.registry(), stringMap);
+		codecs.applyContractEntityResolutions(ecs.registry(), stringMap);
 	}
 
 	if (m_readRootExtension) {
@@ -353,8 +375,8 @@ bool ProjectSerializer::applyDocumentJson(MEcs& ecs, const ordered_json& root,
 		}
 	}
 
-	spdlog::info("[rigProject] loaded '{}' (entities={})",
-				 pathHint.empty() ? "<memory>" : pathHint, ecs.getEntityCount());
+	spdlog::info("[rigProject] loaded '{}' (entities={})", pathHint.empty() ? "<memory>" : pathHint,
+				 ecs.getEntityCount());
 	return true;
 }
 

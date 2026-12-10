@@ -30,9 +30,6 @@ add_library(${PACK_NAME} STATIC
 	src/rigProject.h
 	src/ProjectSerializer.cpp
 	src/ProjectSerializer.h
-	src/ComponentSerializerRegistry.cpp
-	src/ComponentSerializerRegistry.h
-	src/AddSerializer.h
 	src/CoreSerializers.cpp
 	src/DocumentAssets.cpp
 	src/DocumentAssets.h
@@ -44,6 +41,8 @@ add_library(${PACK_NAME} STATIC
 	src/rig/pages.h
 	src/ContractImport.cpp
 	src/ContractImport.h
+	src/ContractProperties.cpp
+	src/ContractScenePostPass.cpp
 	src/SpatialFrameConvert.cpp
 	src/SpatialFrameConvert.h
 	src/Rigz.cpp
@@ -93,13 +92,4 @@ target_include_directories(${PACK_NAME} PUBLIC
 	$<BUILD_INTERFACE:${CMAKE_CURRENT_LIST_DIR}/src>
 )
 
-# ContractImport.cpp is a large TU; MinGW/MSVC Debug hits the PE COFF section
-# limit without big-obj (relocation truncated to fit: IMAGE_REL_AMD64_ADDR32NB).
-if(MSVC)
-	target_compile_options(${PACK_NAME} PRIVATE /bigobj)
-elseif(MINGW OR (WIN32 AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU"))
-	target_compile_options(${PACK_NAME} PRIVATE -Wa,-mbig-obj)
-elseif(WIN32 AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-	target_compile_options(${PACK_NAME} PRIVATE -bigobj)
-endif()
 message(STATUS "Configured pack: ${PACK_NAME} (project serialize)")

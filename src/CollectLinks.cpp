@@ -131,7 +131,8 @@ bool collectLinkedAssets(MEcs& ecs, const std::string& packetRoot, std::string* 
 		}
 		fs::path src = AppPaths::toPath(ref.path);
 		if (!src.is_absolute()) {
-			const fs::path resolved = AppPaths::toPath(resolvePacketAssetPath(packetRoot, ref.path));
+			const fs::path resolved =
+				AppPaths::toPath(resolvePacketAssetPath(packetRoot, ref.path));
 			if (resolved.is_relative() && !fs::exists(resolved, ec)) {
 				spdlog::warn("[rigz] link not found, left as is: {}", ref.path);
 				continue;
@@ -180,7 +181,8 @@ bool collectLinkedAssets(MEcs& ecs, const std::string& packetRoot, std::string* 
 				fs::copy_file(src, dest, fs::copy_options::none, ec);
 				if (ec) {
 					if (error) {
-						*error = "cannot copy " + AppPaths::fromPath(src.filename()) + " into package";
+						*error =
+							"cannot copy " + AppPaths::fromPath(src.filename()) + " into package";
 					}
 					return false;
 				}

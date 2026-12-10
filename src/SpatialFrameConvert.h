@@ -1,8 +1,8 @@
 #pragma once
 
-#include <entt/entt.hpp>
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
+#include <entt/entt.hpp>
 #include <string>
 #include "CSpatialFrame.h"
 
@@ -15,8 +15,6 @@ struct CTransform;
 
 namespace project {
 
-class ComponentSerializerRegistry;
-
 /**
  * @brief Linear change-of-basis and unit-scale conversion between two `CSpatialFrame`s.
  * @details Pure math over `rig.spatial.frame`. Converts points, directions, normals,
@@ -24,12 +22,12 @@ class ComponentSerializerRegistry;
  * without touching GPU or renderer state.
  */
 struct SpatialFrameConversion {
-	glm::mat3 basisChange{1.f}; ///< C = B_to * B_from^T (signed permutation matrix)
+	glm::mat3 basisChange{1.f};	   ///< C = B_to * B_from^T (signed permutation matrix)
 	glm::mat3 absBasisChange{1.f}; ///< |C| for permuting local scale components
-	float det = 1.f;			///< +1 same handedness, -1 opposite handedness
-	float scale = 1.f;			///< Physical unit ratio (1.0 when either unit is px/upm)
-	bool flipWinding = false;	///< True iff from.frontFace != to.frontFace
-	bool identity = true;		///< True when no change is required
+	float det = 1.f;			   ///< +1 same handedness, -1 opposite handedness
+	float scale = 1.f;			   ///< Physical unit ratio (1.0 when either unit is px/upm)
+	bool flipWinding = false;	   ///< True iff from.frontFace != to.frontFace
+	bool identity = true;		   ///< True when no change is required
 
 	glm::vec3 point(const glm::vec3& p) const { return scale * (basisChange * p); }
 	glm::vec3 vector(const glm::vec3& v) const { return scale * (basisChange * v); }
@@ -42,7 +40,8 @@ struct SpatialFrameConversion {
 	void applyMesh(ecs::CMesh& mesh) const;
 };
 
-/** @brief Physical scale in metres for a `rig.spatial.frame.unit` token, or 0 for dimensionless (`px`, `upm`). */
+/** @brief Physical scale in metres for a `rig.spatial.frame.unit` token, or 0 for dimensionless
+ * (`px`, `upm`). */
 float unitToMeters(const std::string& unit);
 
 /** @brief 3x3 orthonormal basis `[right, up, forward]` for a valid `CSpatialFrame`. */
@@ -62,9 +61,7 @@ SpatialFrameConversion makeFrameConversion(const ecs::CSpatialFrame& from,
  * too. Updates `CSpatialFrame` on @p root to @p to. Returns converted entity count.
  */
 int convertRootSubtree(MEcs& ecs, entt::entity root, const ecs::CSpatialFrame& from,
-					   const ecs::CSpatialFrame& to, bool includeUnparented = false,
-					   const ComponentSerializerRegistry* codecs = nullptr);
+					   const ecs::CSpatialFrame& to, bool includeUnparented = false);
 
 } // namespace project
 } // namespace rigkit
-

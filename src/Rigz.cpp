@@ -252,9 +252,9 @@ bool addFileToZip(mz_zip_archive& zip, const fs::path& src, const std::string& a
 		}
 		return false;
 	}
-	const mz_bool ok = mz_zip_writer_add_cfile(&zip, name.c_str(), srcFile,
-											   static_cast<mz_uint64>(size), nullptr, nullptr, 0,
-											   MZ_DEFAULT_COMPRESSION, nullptr, 0, nullptr, 0);
+	const mz_bool ok =
+		mz_zip_writer_add_cfile(&zip, name.c_str(), srcFile, static_cast<mz_uint64>(size), nullptr,
+								nullptr, 0, MZ_DEFAULT_COMPRESSION, nullptr, 0, nullptr, 0);
 	std::fclose(srcFile);
 	if (!ok) {
 		if (error) {

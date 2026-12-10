@@ -46,7 +46,7 @@ A small document is one `.rig` file. When files travel with it, the Contract pac
 - Root shape: `{ "rig": "<contract version>", "document": {...}, "entities": [...] }`
 - Entity shape: `{ "id": "e12", "components": { "rig.spatial.transform": {...} } }` - the name rides in `rig.meta.named`
 - Every codec carries a schema id: `rig.*` where the Contract defines the shape, `x.<vendor>.*` for host-only data. Registration refuses a codec without one, so nothing reaches a file unlabelled.
-- **This pack walks the codec registry and writes the document.** Floor sketch codecs file from **rigSystems**. Domain codecs file from the code pack that fulfills the POD (**rigManifold**, **rigAudio**, ...). Data packs announce the type; they do not own the JSON. Use `project::addSerializer` from the code pack's `setup()`.
+- **This pack walks `MEcs::serializers()` and writes the document.** The registry lives on the host (`src/ecs/`). Floor sketch codecs file from **rigSystems**; 3D scene from **rig3D**; UI from **rigGui**; paint from **rigColorspace**. Domain codecs file from the code pack that fulfills the POD (**rigManifold**, **rigAudio**, ...). Data packs announce the type; they do not own the JSON. Use `project::addSerializer(ecs->serializers(), ...)` from the code pack's `setup()`.
 - Skips: Selection (session), Canvas/Texture (non-portable), document metadata entity in `entities[]`
 - Optional root extension writer/reader for domain envelopes (e.g. plotter)
 
@@ -70,12 +70,12 @@ Reads [RigWorks](https://github.com/rigkid/RigWorks) documents from any host, in
 ```cpp
 #include "ContractImport.h"
 
-// Prefer the pack codec table so import and .rig save share one deserialize path.
-auto result = rigkit::project::importContractJson(*ecs, jsonText, path, doc->serializer().registry());
+// Import walks ecs.serializers(), the same codec table .rig save uses.
+auto result = rigkit::project::importContractJson(*ecs, jsonText, path);
 if (!result.ok) { /* result.error */ }
 ```
 
-Pass the document pack's registry when available. Relationship still remaps by Contract document id (not `eN` handles). `CUiPanel` / `CUiGroup` / `CUiControl` / `CUiAction` write onto those entities; report rows list what arrived. `rig.media.code`, paint.solid present fallback, and material to fill stay special-cased.
+Known schema keys come from `ecs.serializers().hasSchema` (plus a small structural set). Relationship remaps by Contract document id (not `eN` handles). `CUiPanel` / `CUiGroup` / `CUiControl` / `CUiAction` write onto those entities when **rigGui** codecs are registered; report rows list what arrived. `rig.media.code`, paint.solid present fallback, and material albedo fallback stay special-cased when those codecs are absent.
 
 ## Build Example
 

@@ -1,7 +1,6 @@
 #include "core/TypeJson.h"
 #include "AddSerializer.h"
 #include "CAssetRef.h"
-#include "CCode.h"
 #include "CDocumentAssets.h"
 #include "CName.h"
 #include "CPage.h"
@@ -81,35 +80,6 @@ bool deserializePage(entt::registry& reg, entt::entity e, const ordered_json& j)
 				   p.slugCeiling);
 	p.keepWithNext = j.value("keepWithNext", false);
 	reg.emplace_or_replace<ecs::CPage>(e, p);
-	return true;
-}
-
-bool serializeCode(entt::registry& reg, entt::entity e, ordered_json& j) {
-	if (!reg.all_of<ecs::CCode>(e)) {
-		return false;
-	}
-	const auto& c = reg.get<ecs::CCode>(e);
-	j["text"] = c.text;
-	if (!c.language.empty()) {
-		j["language"] = c.language;
-	}
-	if (c.readOnly) {
-		j["readOnly"] = true;
-	}
-	return true;
-}
-
-bool deserializeCode(entt::registry& reg, entt::entity e, const ordered_json& j) {
-	ecs::CCode c;
-	if (reg.all_of<ecs::CCode>(e)) {
-		const auto& prev = reg.get<ecs::CCode>(e);
-		c.name = prev.name;
-		c.order = prev.order;
-	}
-	c.text = j.value("text", std::string());
-	c.language = j.value("language", std::string());
-	c.readOnly = j.value("readOnly", false);
-	reg.emplace_or_replace<ecs::CCode>(e, std::move(c));
 	return true;
 }
 
@@ -213,7 +183,6 @@ bool deserializeDocumentAssets(entt::registry& reg, entt::entity e, const ordere
 
 void registerInto(ComponentSerializerRegistry& registry) {
 	addSerializer<ecs::CPage>(registry, "Page", "rig.layout.page", serializePage, deserializePage);
-	addSerializer<ecs::CCode>(registry, "Code", "rig.media.code", serializeCode, deserializeCode);
 	addSerializer<ecs::CDocumentAssets>(registry, "DocumentAssets", "x.rigkit.document_assets",
 										serializeDocumentAssets, deserializeDocumentAssets);
 }

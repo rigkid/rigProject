@@ -3,8 +3,8 @@
 /**
  * @file
  * @brief Save and load the ECS as a Rig Contract document other hosts can read.
- * @details Component codecs come from the registry; packs add root-level extensions through
- * the writer and reader hooks.
+ * @details Component codecs come from `MEcs::serializers()`; packs add root-level
+ * extensions through the writer and reader hooks.
  */
 
 #include <functional>
@@ -34,8 +34,16 @@ class ProjectSerializer {
 
 	ProjectSerializer() = default;
 
-	ComponentSerializerRegistry& registry() { return m_registry; }
-	const ComponentSerializerRegistry& registry() const { return m_registry; }
+	/**
+	 * @brief Bind the host ECS whose `serializers()` table this writer walks.
+	 * @details Called from `rigProject::setup()`. Prefer `ecs.serializers()` for
+	 * new pack registration; `registry()` forwards to the bound ECS.
+	 */
+	void bindEcs(MEcs* ecs) { m_ecs = ecs; }
+
+	/** @brief Codecs on the bound ECS (empty static table if unbound). */
+	ComponentSerializerRegistry& registry();
+	const ComponentSerializerRegistry& registry() const;
 
 	void setRootExtensionWriter(RootExtensionWriter writer) {
 		m_writeRootExtension = std::move(writer);
@@ -67,12 +75,12 @@ class ProjectSerializer {
 	bool buildDocumentJson(MEcs& ecs, ordered_json& root, bool touchTimestamps) const;
 	bool applyDocumentJson(MEcs& ecs, const ordered_json& root, const std::string& pathHint);
 
-	ComponentSerializerRegistry m_registry;
+	MEcs* m_ecs = nullptr;
 	RootExtensionWriter m_writeRootExtension;
 	RootExtensionReader m_readRootExtension;
 };
 
-/** @brief Page + page-anchor codecs owned by this pack. */
+/** @brief Page + document-asset codecs owned by this pack. */
 void registerPageSerializers(ComponentSerializerRegistry& registry);
 
 } // namespace project

@@ -5,6 +5,7 @@
  * @brief Read a Contract document into the ECS and report what arrived.
  * @details Writes `CUiPanel` / `CUiGroup` / `CUiControl` / `CUiAction` onto the
  * imported entities. The report rows list what arrived; values stay on the target POD.
+ * Component blobs come from `MEcs::serializers()`.
  */
 
 #include <array>
@@ -15,7 +16,6 @@
 #include <vector>
 
 #include "core/U_core.h"
-#include "ComponentSerializerRegistry.h"
 
 namespace rigkit {
 namespace project {
@@ -110,22 +110,15 @@ bool contractSetRgba(MEcs& ecs, const ContractImportResult& doc, const std::stri
 					 const std::string& propertyKey, const std::array<float, 4>& rgba);
 
 ContractImportResult importContractFile(MEcs& ecs, const std::string& path);
-ContractImportResult importContractFile(MEcs& ecs, const std::string& path,
-										const ComponentSerializerRegistry& codecs);
-
-/** @brief Import without a codec table (hand-written fallback). Prefer the codecs overload. */
-ContractImportResult importContractJson(MEcs& ecs, const std::string& jsonText,
-										const std::string& sourceLabel = {});
 
 /**
- * @brief Import using registered document codecs for component blobs.
+ * @brief Import using registered document codecs on `ecs.serializers()`.
  * @details Relationship still remaps by Contract document id (not `eN` handles).
  * `CUi*` refs resolve from those ids. paint.solid present fallback and material
  * to fill stay special.
  */
 ContractImportResult importContractJson(MEcs& ecs, const std::string& jsonText,
-										const std::string& sourceLabel,
-										const ComponentSerializerRegistry& codecs);
+										const std::string& sourceLabel = {});
 
 } // namespace project
 } // namespace rigkit

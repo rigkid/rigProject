@@ -72,7 +72,8 @@ void rigProject::setup() {
 	}
 
 	// CProject / CPage registration lives in rigProjectComponent (load it first).
-	project::registerPageSerializers(m_serializer.registry());
+	m_serializer.bindEcs(ecs);
+	project::registerPageSerializers(ecs->serializers());
 
 	ecs->registerSystem("ProjectLoadSave", SystemPhase::Update, [this](MEcs& e) {
 		if (m_loadRequested) {
@@ -114,10 +115,6 @@ void rigProject::requestSave(const std::string& path) {
 void rigProject::requestLoad(const std::string& path) {
 	m_pendingLoadPath = path;
 	m_loadRequested = true;
-}
-
-void rigProject::registerSerializer(project::ComponentSerializer serializer) {
-	m_serializer.registry().registerSerializer(std::move(serializer));
 }
 
 void rigProject::setRootExtensionWriter(project::ProjectSerializer::RootExtensionWriter writer) {

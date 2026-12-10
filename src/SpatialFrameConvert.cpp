@@ -1,6 +1,5 @@
 #include "SpatialFrameConvert.h"
 
-#include "ComponentSerializerRegistry.h"
 #include "ecs/MEcs.h"
 #include "CCamera.h"
 #include "CLight.h"
@@ -10,6 +9,7 @@
 #include "CRelationship.h"
 #include "CSpline3d.h"
 #include "CTransform.h"
+#include "ComponentSerializerRegistry.h"
 #include "MeshFaces.h"
 
 #include <algorithm>
@@ -189,8 +189,7 @@ entt::entity rootOf(MEcs& ecs, entt::entity e) {
 } // namespace
 
 int convertRootSubtree(MEcs& ecs, entt::entity root, const ecs::CSpatialFrame& from,
-					   const ecs::CSpatialFrame& to, bool includeUnparented,
-					   const ComponentSerializerRegistry* codecs) {
+					   const ecs::CSpatialFrame& to, bool includeUnparented) {
 	const SpatialFrameConversion conv = makeFrameConversion(from, to);
 	if (conv.identity) {
 		return 0;
@@ -248,9 +247,9 @@ int convertRootSubtree(MEcs& ecs, entt::entity root, const ecs::CSpatialFrame& f
 		}
 	}
 
-	if (codecs != nullptr) {
+	{
 		std::unordered_set<entt::entity> memberSet(members.begin(), members.end());
-		codecs->applySpatialFrameConversion(ecs.registry(), memberSet, conv);
+		ecs.serializers().applySpatialFrameConversion(ecs.registry(), memberSet, conv);
 	}
 
 	ecs.registry().emplace_or_replace<ecs::CSpatialFrame>(root, to);
@@ -259,4 +258,3 @@ int convertRootSubtree(MEcs& ecs, entt::entity root, const ecs::CSpatialFrame& f
 
 } // namespace project
 } // namespace rigkit
-
