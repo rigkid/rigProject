@@ -3,9 +3,9 @@
 /**
  * @file
  * @brief Read a Contract document into the ECS and report what arrived.
- * @details Writes `CUiPanel` / `CUiGroup` / `CUiControl` / `CUiAction` onto the
- * imported entities. The report rows list what arrived; values stay on the target POD.
- * Component blobs come from `MEcs::serializers()`.
+ * @details Component blobs come from `MEcs::serializers()` (`CUiPanel` /
+ * `CUiGroup` / `CUiControl` / `CUiAction` attach when **rigGui** codecs are
+ * registered). The report rows list what arrived; values stay on the target POD.
  */
 
 #include <array>
@@ -22,11 +22,11 @@ namespace project {
 
 /**
  * @brief Contract JSON (rig\.* keys) to host POD import report.
- * @details Clears the ECS and writes floor **rigComponent** PODs, including
- * `CUi*`. Domain codecs (`CModLfo` / `CCad*` / ...) apply when their data pack
- * filed them. Property values live on entities (`GetProperties`). Report rows
- * name what arrived - they are not a second property store. Modulators advance
- * via `SModulators` (Update), not a free-function tick.
+ * @details Clears the ECS and writes floor **rigComponent** PODs through
+ * registered codecs (`CUi*` via **rigGui**, 3D via **rig3D**, domain codecs
+ * when their pack filed them). Property values live on entities (`GetProperties`).
+ * Report rows name what arrived - they are not a second property store.
+ * Modulators advance via `SModulators` (Update), not a free-function tick.
  */
 struct ContractImportResult {
 	bool ok = false;
@@ -114,8 +114,8 @@ ContractImportResult importContractFile(MEcs& ecs, const std::string& path);
 /**
  * @brief Import using registered document codecs on `ecs.serializers()`.
  * @details Relationship still remaps by Contract document id (not `eN` handles).
- * `CUi*` refs resolve from those ids. paint.solid present fallback and material
- * to fill stay special.
+ * `CUi*` refs resolve through **rigGui** when registered. paint.solid present
+ * fallback and material to fill stay special.
  */
 ContractImportResult importContractJson(MEcs& ecs, const std::string& jsonText,
 										const std::string& sourceLabel = {});
