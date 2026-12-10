@@ -1,5 +1,6 @@
 #include "DocumentAssets.h"
 
+#include "core/util/AppPaths.h"
 #include "CCode.h"
 #include "CName.h"
 #include "CTransient.h"
@@ -15,8 +16,7 @@ namespace project {
 namespace {
 
 std::string lowerExt(const std::string& path) {
-	namespace fs = std::filesystem;
-	std::string ext = fs::path(path).extension().string();
+	std::string ext = AppPaths::fromPath(AppPaths::toPath(path).extension());
 	for (char& c : ext) {
 		c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
 	}
@@ -125,7 +125,7 @@ int addAsset(MEcs& ecs, entt::entity docEntity, ecs::CAssetRef::Kind kind, const
 	row.kind = kind;
 	row.path = path;
 	const std::string display =
-		name.empty() ? std::filesystem::path(path).filename().string() : name;
+		name.empty() ? AppPaths::fromPath(AppPaths::toPath(path).filename()) : name;
 	const entt::entity e = ecs.createEntity();
 	ecs.addComponent<ecs::CAssetRef>(e, row);
 	// Library rows are rebuilt from CDocumentAssets.entries - never write them
@@ -157,7 +157,7 @@ void retargetAssetPath(MEcs& ecs, entt::entity docEntity, const std::string& old
 	if (oldPath.empty() || oldPath == newPath) {
 		return;
 	}
-	const std::string fileName = std::filesystem::path(newPath).filename().string();
+	const std::string fileName = AppPaths::fromPath(AppPaths::toPath(newPath).filename());
 	auto& reg = ecs.registry();
 
 	for (auto e : reg.view<ecs::CAssetRef>()) {
@@ -206,7 +206,7 @@ bool relinkAsset(MEcs& ecs, entt::entity docEntity, int index, const std::string
 	const std::string oldPath = row->path;
 	row->path = newPath;
 	row->kind = kind;
-	const std::string fileName = std::filesystem::path(newPath).filename().string();
+	const std::string fileName = AppPaths::fromPath(AppPaths::toPath(newPath).filename());
 	if (!fileName.empty()) {
 		const entt::entity id = assets(ecs, docEntity).items[static_cast<size_t>(index)];
 		ecs.registry().emplace_or_replace<ecs::CName>(id, ecs::CName{fileName, {}});

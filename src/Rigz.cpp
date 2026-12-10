@@ -1,9 +1,13 @@
 #include "Rigz.h"
 
+#include "core/util/AppPaths.h"
+
 #include <algorithm>
 #include <cctype>
 #include <chrono>
 #include <cstdint>
+#include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <miniz.h>
@@ -17,6 +21,18 @@ namespace fs = std::filesystem;
 namespace rigkit {
 namespace project {
 namespace {
+
+FILE* openCFile(const fs::path& p, const char* mode) {
+#if defined(_WIN32)
+	std::wstring wmode;
+	for (const char* c = mode; *c; ++c) {
+		wmode.push_back(static_cast<wchar_t>(static_cast<unsigned char>(*c)));
+	}
+	return _wfopen(p.c_str(), wmode.c_str());
+#else
+	return std::fopen(p.c_str(), mode);
+#endif
+}
 
 std::string lowerExt(std::string s) {
 	for (char& c : s) {
@@ -55,8 +71,12 @@ bool safeZipPath(const std::string& name) {
 }
 
 fs::path makeTempPackageDir() {
-	const auto base = fs::temp_directory_path() / "rigkit-rigz";
 	std::error_code ec;
+	fs::path tmpRoot = fs::temp_directory_path(ec);
+	if (ec || tmpRoot.empty()) {
+		tmpRoot = AppPaths::toPath(AppPaths::getUserDataDir()) / "tmp";
+	}
+	const auto base = tmpRoot / "rigkit-rigz";
 	fs::create_directories(base, ec);
 	std::mt19937_64 rng{
 		static_cast<std::uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count())};
@@ -75,7 +95,7 @@ PackageOpen openRigzArchive(const std::string& path) {
 	PackageOpen out;
 	out.displayPath = path;
 
-	std::ifstream in(path, std::ios::binary);
+	std::ifstream in(AppPaths::toPath(path), std::ios::binary);
 	if (!in) {
 		out.error = "cannot open .rigz";
 		return out;
@@ -93,10 +113,11 @@ PackageOpen openRigzArchive(const std::string& path) {
 	}
 
 	const fs::path root = makeTempPackageDir();
-	out.packetRoot = root.string();
+	out.packetRoot = AppPaths::fromPath(root);
 	out.temporary = true;
 
 	std::string rootRigRel;
+	std::error_code ec;
 	const mz_uint n = mz_zip_reader_get_num_files(&zip);
 	for (mz_uint i = 0; i < n; ++i) {
 		mz_zip_archive_file_stat st{};
@@ -109,7 +130,7 @@ PackageOpen openRigzArchive(const std::string& path) {
 			continue;
 		}
 		if (st.m_is_directory) {
-			fs::create_directories(root / name);
+			fs::create_directories(root / AppPaths::toPath(name), ec);
 			continue;
 		}
 		if (isRootRigName(name)) {
@@ -122,8 +143,8 @@ PackageOpen openRigzArchive(const std::string& path) {
 			}
 			rootRigRel = name;
 		}
-		const fs::path dest = root / name;
-		fs::create_directories(dest.parent_path());
+		const fs::path dest = root / AppPaths::toPath(name);
+		fs::create_directories(dest.parent_path(), ec);
 		size_t size = 0;
 		void* data = mz_zip_reader_extract_to_heap(&zip, i, &size, 0);
 		if (!data) {
@@ -146,7 +167,7 @@ PackageOpen openRigzArchive(const std::string& path) {
 		return out;
 	}
 
-	out.rigPath = (root / rootRigRel).string();
+	out.rigPath = AppPaths::fromPath(root / AppPaths::toPath(rootRigRel));
 	out.ok = true;
 	spdlog::info("[rigz] extracted {} to {}", path, out.packetRoot);
 	return out;
@@ -165,8 +186,9 @@ PackageOpen openPackage(const std::string& path) {
 		out.error = "empty path";
 		return out;
 	}
+	const fs::path fsPath = AppPaths::toPath(path);
 	std::error_code ec;
-	if (!fs::exists(path, ec)) {
+	if (!fs::exists(fsPath, ec)) {
 		out.error = "file not found";
 		return out;
 	}
@@ -178,7 +200,7 @@ PackageOpen openPackage(const std::string& path) {
 		return out;
 	}
 	out.rigPath = path;
-	out.packetRoot = fs::path(path).parent_path().string();
+	out.packetRoot = AppPaths::fromPath(fsPath.parent_path());
 	out.ok = true;
 	return out;
 }
@@ -189,7 +211,7 @@ void releasePackage(PackageOpen& opened) {
 		return;
 	}
 	std::error_code ec;
-	fs::remove_all(opened.packetRoot, ec);
+	fs::remove_all(AppPaths::toPath(opened.packetRoot), ec);
 	if (ec) {
 		spdlog::warn("[rigz] could not remove temp package {}: {}", opened.packetRoot,
 					 ec.message());
@@ -215,8 +237,26 @@ bool addFileToZip(mz_zip_archive& zip, const fs::path& src, const std::string& a
 		}
 		return false;
 	}
-	if (!mz_zip_writer_add_file(&zip, name.c_str(), src.string().c_str(), nullptr, 0,
-								MZ_DEFAULT_COMPRESSION)) {
+	std::error_code ec;
+	const std::uint64_t size = fs::file_size(src, ec);
+	if (ec) {
+		if (error) {
+			*error = "failed to stat " + name;
+		}
+		return false;
+	}
+	FILE* srcFile = openCFile(src, "rb");
+	if (!srcFile) {
+		if (error) {
+			*error = "failed to open " + name;
+		}
+		return false;
+	}
+	const mz_bool ok = mz_zip_writer_add_cfile(&zip, name.c_str(), srcFile,
+											   static_cast<mz_uint64>(size), nullptr, nullptr, 0,
+											   MZ_DEFAULT_COMPRESSION, nullptr, 0, nullptr, 0);
+	std::fclose(srcFile);
+	if (!ok) {
 		if (error) {
 			*error = "failed to add " + name;
 		}
@@ -227,20 +267,24 @@ bool addFileToZip(mz_zip_archive& zip, const fs::path& src, const std::string& a
 
 bool addTreeToZip(mz_zip_archive& zip, const fs::path& root, const std::string& prefix,
 				  std::string* error) {
-	const fs::path dir = root / prefix;
+	const fs::path dir = root / AppPaths::toPath(prefix);
 	std::error_code ec;
 	if (!fs::exists(dir, ec)) {
 		return true;
 	}
 	for (const auto& entry : fs::recursive_directory_iterator(dir, ec)) {
-		if (ec || !entry.is_regular_file()) {
+		if (ec) {
+			break;
+		}
+		std::error_code entryEc;
+		if (!entry.is_regular_file(entryEc)) {
 			continue;
 		}
 		const fs::path rel = fs::relative(entry.path(), root, ec);
 		if (ec || rel.empty()) {
 			continue;
 		}
-		if (!addFileToZip(zip, entry.path(), rel.generic_string(), error)) {
+		if (!addFileToZip(zip, entry.path(), AppPaths::fromPath(rel), error)) {
 			return false;
 		}
 	}
@@ -257,61 +301,85 @@ bool writeRigz(const std::string& destPath, const std::string& rigPath,
 		}
 		return false;
 	}
+	const fs::path destFs = AppPaths::toPath(destPath);
+	const fs::path rigFs = AppPaths::toPath(rigPath);
 	std::error_code ec;
-	if (!fs::exists(rigPath, ec)) {
+	if (!fs::exists(rigFs, ec)) {
 		if (error) {
 			*error = "missing .rig";
 		}
 		return false;
 	}
-	if (const auto parent = fs::path(destPath).parent_path(); !parent.empty()) {
+	if (const auto parent = destFs.parent_path(); !parent.empty()) {
 		fs::create_directories(parent, ec);
 	}
 
 	// Write beside the target and rename over it only after the archive is
 	// finalized, so a failed save leaves the previous .rigz intact.
-	const std::string tmp = destPath + ".tmp";
-	fs::remove(tmp, ec);
-	mz_zip_archive zip{};
-	if (!mz_zip_writer_init_file(&zip, tmp.c_str(), 0)) {
+	const fs::path tmpFs = AppPaths::toPath(destPath + ".tmp");
+	fs::remove(tmpFs, ec);
+	FILE* outFile = openCFile(tmpFs, "wb");
+	if (!outFile) {
 		if (error) {
 			*error = "cannot create .rigz";
 		}
 		return false;
 	}
 
-	const std::string rootRig = fs::path(destPath).stem().string() + ".rig";
-	if (!addFileToZip(zip, fs::path(rigPath), rootRig, error)) {
+	mz_zip_archive zip{};
+	if (!mz_zip_writer_init_cfile(&zip, outFile, 0)) {
+		std::fclose(outFile);
+		fs::remove(tmpFs, ec);
+		if (error) {
+			*error = "cannot create .rigz";
+		}
+		return false;
+	}
+
+	const std::string rootRig = AppPaths::fromPath(destFs.stem()) + ".rig";
+	if (!addFileToZip(zip, rigFs, rootRig, error)) {
 		mz_zip_writer_end(&zip);
-		fs::remove(tmp, ec);
+		std::fclose(outFile);
+		fs::remove(tmpFs, ec);
 		return false;
 	}
 	if (!packetRoot.empty()) {
-		if (!addTreeToZip(zip, fs::path(packetRoot), "data", error) ||
-			!addTreeToZip(zip, fs::path(packetRoot), "assets", error)) {
+		const fs::path rootFs = AppPaths::toPath(packetRoot);
+		if (!addTreeToZip(zip, rootFs, "data", error) ||
+			!addTreeToZip(zip, rootFs, "assets", error)) {
 			mz_zip_writer_end(&zip);
-			fs::remove(tmp, ec);
+			std::fclose(outFile);
+			fs::remove(tmpFs, ec);
 			return false;
 		}
 	}
 	if (!mz_zip_writer_finalize_archive(&zip)) {
 		mz_zip_writer_end(&zip);
-		fs::remove(tmp, ec);
+		std::fclose(outFile);
+		fs::remove(tmpFs, ec);
 		if (error) {
 			*error = "failed to finalize .rigz";
 		}
 		return false;
 	}
 	if (!mz_zip_writer_end(&zip)) {
-		fs::remove(tmp, ec);
+		std::fclose(outFile);
+		fs::remove(tmpFs, ec);
 		if (error) {
 			*error = "failed to close .rigz";
 		}
 		return false;
 	}
-	fs::rename(tmp, destPath, ec);
+	if (std::fclose(outFile) != 0) {
+		fs::remove(tmpFs, ec);
+		if (error) {
+			*error = "failed to flush .rigz";
+		}
+		return false;
+	}
+	fs::rename(tmpFs, destFs, ec);
 	if (ec) {
-		fs::remove(tmp, ec);
+		fs::remove(tmpFs, ec);
 		if (error) {
 			*error = "failed to replace .rigz";
 		}
@@ -326,7 +394,7 @@ std::string resolvePacketAssetPath(const std::vector<std::string>& roots,
 	if (assetPath.empty()) {
 		return assetPath;
 	}
-	fs::path p(assetPath);
+	fs::path p = AppPaths::toPath(assetPath);
 	std::error_code ec;
 	if (p.is_absolute() || fs::exists(p, ec)) {
 		return assetPath;
@@ -335,13 +403,14 @@ std::string resolvePacketAssetPath(const std::vector<std::string>& roots,
 		if (root.empty()) {
 			continue;
 		}
-		const fs::path underData = fs::path(root) / "data" / p;
+		const fs::path rootFs = AppPaths::toPath(root);
+		const fs::path underData = rootFs / "data" / p;
 		if (fs::exists(underData, ec)) {
-			return underData.string();
+			return AppPaths::fromPath(underData);
 		}
-		const fs::path underRoot = fs::path(root) / p;
+		const fs::path underRoot = rootFs / p;
 		if (fs::exists(underRoot, ec)) {
-			return underRoot.string();
+			return AppPaths::fromPath(underRoot);
 		}
 	}
 	return assetPath;

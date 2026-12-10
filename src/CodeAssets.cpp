@@ -1,5 +1,6 @@
 #include "CodeAssets.h"
 
+#include "core/util/AppPaths.h"
 #include "CAssetRef.h"
 #include "CCode.h"
 
@@ -14,8 +15,7 @@ namespace rigkit {
 namespace project {
 
 std::string languageFromPath(const std::string& path) {
-	namespace fs = std::filesystem;
-	std::string ext = fs::path(path).extension().string();
+	std::string ext = AppPaths::fromPath(AppPaths::toPath(path).extension());
 	for (char& c : ext) {
 		c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
 	}
@@ -41,7 +41,7 @@ std::string languageFromPath(const std::string& path) {
 }
 
 std::string loadTextFile(const std::string& path) {
-	std::ifstream in(path, std::ios::binary);
+	std::ifstream in(AppPaths::toPath(path), std::ios::binary);
 	if (!in) {
 		return {};
 	}
@@ -66,7 +66,7 @@ entt::entity ensureCodeAsset(MEcs& ecs, const std::string& path, const std::stri
 	}
 
 	const std::string name =
-		displayName.empty() ? std::filesystem::path(path).filename().string() : displayName;
+		displayName.empty() ? AppPaths::fromPath(AppPaths::toPath(path).filename()) : displayName;
 	auto e = ecs.createEntity("code:" + name);
 	ecs::CCode code;
 	code.name = name;
@@ -88,7 +88,7 @@ void flushDirtyCodeAssets(MEcs& ecs) {
 		if (!code.dirty || asset.path.empty()) {
 			continue;
 		}
-		std::ofstream out(asset.path, std::ios::binary | std::ios::trunc);
+		std::ofstream out(AppPaths::toPath(asset.path), std::ios::binary | std::ios::trunc);
 		if (!out) {
 			spdlog::warn("[CodeAssets] failed to write '{}'", asset.path);
 			continue;
@@ -116,7 +116,7 @@ bool saveCodeAsset(MEcs& ecs, entt::entity e, const std::string& overridePath) {
 		return false;
 	}
 
-	std::ofstream out(path, std::ios::binary | std::ios::trunc);
+	std::ofstream out(AppPaths::toPath(path), std::ios::binary | std::ios::trunc);
 	if (!out) {
 		spdlog::warn("[CodeAssets] cannot write '{}'", path);
 		return false;
@@ -137,7 +137,7 @@ bool saveCodeAsset(MEcs& ecs, entt::entity e, const std::string& overridePath) {
 		}
 		asset.path = path;
 		reg.emplace_or_replace<ecs::CAssetRef>(e, std::move(asset));
-		code.name = std::filesystem::path(path).filename().string();
+		code.name = AppPaths::fromPath(AppPaths::toPath(path).filename());
 		++code.epoch;
 	}
 	spdlog::info("[CodeAssets] saved '{}'", path);

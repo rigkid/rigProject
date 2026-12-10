@@ -11,6 +11,7 @@
 #include <spdlog/spdlog.h>
 #include <string>
 #include "core/json.h"
+#include "core/util/AppPaths.h"
 
 namespace rigkit {
 namespace project {
@@ -36,7 +37,7 @@ inline constexpr int kFormatMinor = 1;
 
 inline ordered_json loadOrderedJson(const std::string& path) {
 	ordered_json json;
-	std::ifstream in(path);
+	std::ifstream in(AppPaths::toPath(path));
 	if (!in) {
 		spdlog::error("[rigProject] missing document '{}'", path);
 		return json;
@@ -58,9 +59,11 @@ inline bool savePrettyOrderedJson(const std::string& path, const ordered_json& j
 	// Opening the target directly truncates it first, so a crash or full disk
 	// mid-write destroys the previous good document.
 	const std::string tmp = path + ".tmp";
+	const std::filesystem::path targetPath = AppPaths::toPath(path);
+	const std::filesystem::path tmpPath = AppPaths::toPath(tmp);
 	std::error_code ec;
 	{
-		std::ofstream out(tmp, std::ios::binary);
+		std::ofstream out(tmpPath, std::ios::binary);
 		if (!out) {
 			spdlog::error("[rigProject] failed to open '{}' for write", tmp);
 			return false;
@@ -69,25 +72,25 @@ inline bool savePrettyOrderedJson(const std::string& path, const ordered_json& j
 			out << json.dump(4);
 		} catch (const std::exception& e) {
 			spdlog::error("[rigProject] failed to save '{}': {}", path, e.what());
-			std::filesystem::remove(tmp, ec);
+			std::filesystem::remove(tmpPath, ec);
 			return false;
 		} catch (...) {
 			spdlog::error("[rigProject] failed to save '{}'", path);
-			std::filesystem::remove(tmp, ec);
+			std::filesystem::remove(tmpPath, ec);
 			return false;
 		}
 		out.flush();
 		if (!out.good()) {
 			spdlog::error("[rigProject] short write on '{}'", tmp);
 			out.close();
-			std::filesystem::remove(tmp, ec);
+			std::filesystem::remove(tmpPath, ec);
 			return false;
 		}
 	}
-	std::filesystem::rename(tmp, path, ec);
+	std::filesystem::rename(tmpPath, targetPath, ec);
 	if (ec) {
 		spdlog::error("[rigProject] failed to replace '{}': {}", path, ec.message());
-		std::filesystem::remove(tmp, ec);
+		std::filesystem::remove(tmpPath, ec);
 		return false;
 	}
 	return true;
