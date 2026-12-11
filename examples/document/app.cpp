@@ -246,7 +246,7 @@ void DocumentApp::update(float) {
 		return;
 	}
 	if (m_phase == 0) {
-		// Save runs in ProjectLoadSave this frame (after app update).
+		// Save runs in rigProject::update this frame (after app update).
 		m_phase = 1;
 		return;
 	}

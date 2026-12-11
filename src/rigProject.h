@@ -22,6 +22,7 @@ class rigProject : public IPack {
 	rigProject();
 	bool init() override;
 	void setup() override;
+	void update(float deltaTime) override;
 
 	/**
 	 * @brief Preferred document file extension (with or without leading dot).

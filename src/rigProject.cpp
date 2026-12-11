@@ -3,7 +3,6 @@
 #include "core/RigKitEngine.h"
 #include "core/pack/PackRegistry.h"
 #include "ecs/MEcs.h"
-#include "ecs/SystemRegistry.h"
 #include "CPage.h"
 #include "DocumentEnvelope.h"
 #include "rig/pages.h"
@@ -75,36 +74,43 @@ void rigProject::setup() {
 	m_serializer.bindEcs(ecs);
 	project::registerPageSerializers(ecs->serializers());
 
-	ecs->registerSystem("ProjectLoadSave", SystemPhase::Update, [this](MEcs& e) {
-		if (m_loadRequested) {
-			const std::string path = normalizePath(m_pendingLoadPath);
-			if (path.empty()) {
-				spdlog::error("[rigProject] load requested with empty path");
-			} else if (!m_serializer.load(e, path)) {
-				spdlog::error("[rigProject] load failed path='{}'", path);
-			}
-			m_loadRequested = false;
-		}
-		if (m_saveRequested) {
-			std::string path = normalizePath(m_pendingSavePath);
-			if (path.empty()) {
-				if (const ecs::CProject* doc = project::documentProject(e.registry())) {
-					path = normalizePath(doc->path);
-				}
-			}
-			if (path.empty()) {
-				spdlog::error("[rigProject] save requested with empty path");
-			} else if (!m_serializer.save(e, path)) {
-				spdlog::error("[rigProject] save failed path='{}'", path);
-			}
-			m_saveRequested = false;
-		}
-	});
-
 	rig::pages_detail::armSketchPlacement();
 
-	spdlog::info("[rigProject] registered Page codec + load/save system (ext='{}')",
-				 m_fileExtension);
+	spdlog::info("[rigProject] registered Page codec (ext='{}')", m_fileExtension);
+}
+
+void rigProject::update(float) {
+	if (!m_loadRequested && !m_saveRequested) {
+		return;
+	}
+	auto* engine = getEngine();
+	auto* ecs = engine ? engine->getECSManager() : nullptr;
+	if (!ecs) {
+		return;
+	}
+	if (m_loadRequested) {
+		const std::string path = normalizePath(m_pendingLoadPath);
+		if (path.empty()) {
+			spdlog::error("[rigProject] load requested with empty path");
+		} else if (!m_serializer.load(*ecs, path)) {
+			spdlog::error("[rigProject] load failed path='{}'", path);
+		}
+		m_loadRequested = false;
+	}
+	if (m_saveRequested) {
+		std::string path = normalizePath(m_pendingSavePath);
+		if (path.empty()) {
+			if (const ecs::CProject* doc = project::documentProject(ecs->registry())) {
+				path = normalizePath(doc->path);
+			}
+		}
+		if (path.empty()) {
+			spdlog::error("[rigProject] save requested with empty path");
+		} else if (!m_serializer.save(*ecs, path)) {
+			spdlog::error("[rigProject] save failed path='{}'", path);
+		}
+		m_saveRequested = false;
+	}
 }
 
 void rigProject::requestSave(const std::string& path) {
