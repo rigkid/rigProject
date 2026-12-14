@@ -54,13 +54,14 @@ bool writeRigz(const std::string& destPath, const std::string& rigPath,
 			   const std::string& packetRoot, std::string* error = nullptr);
 
 /**
- * @brief Copy linked media and fonts into the package and point each ref at the copy.
- * @details Walks every `CAssetRef` of kind Image, Audio, Video, Model, or Font. Media
- * lands in `data/links/`; fonts land in `data/fonts/`. Paths become `links/<name>` or
- * `fonts/<name>` (relative to `data/`). Files already under `data/` or `assets/` are
- * rewritten relative without a copy. Same source is copied once; name clashes get
- * `-N`. Missing files are left untouched. Refs rewrite only after every copy succeeds.
- * Documents and presets are not collected. Call before @ref rigkit::project::writeRigz / `.rig` save.
+ * @brief Copy linked media, fonts, and shaders into the package and point each ref at the copy.
+ * @details Walks every `CAssetRef` of kind Image, Audio, Video, Model, Font, or any ref with a
+ * shader extension (`.glsl`, `.frag`, `.vert`, `.fs`, `.vs`, `.isf`, `.toy`). Media lands in
+ * `data/links/`; fonts land in `data/fonts/`; shaders land in `data/shaders/`. Paths become
+ * `links/<name>`, `fonts/<name>`, or `shaders/<name>` (relative to `data/`). Files already under
+ * `data/` or `assets/` are rewritten relative without a copy. Same source is copied once; name
+ * clashes get `-N`. Missing files are left untouched. Refs rewrite only after every copy succeeds.
+ * Non-shader documents and presets are not collected. Call before @ref rigkit::project::writeRigz / `.rig` save.
  * @return false (with @p error set) when @p packetRoot is empty or a copy fails.
  */
 bool collectLinkedAssets(MEcs& ecs, const std::string& packetRoot, std::string* error = nullptr);

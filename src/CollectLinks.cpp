@@ -5,6 +5,7 @@
 #include "CAssetRef.h"
 
 #include <algorithm>
+#include <cctype>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -22,8 +23,16 @@ namespace {
 
 using ecs::CAssetRef;
 
-bool isCollectableKind(CAssetRef::Kind kind) {
-	switch (kind) {
+bool isShaderPath(const std::string& path) {
+	std::string ext = AppPaths::fromPath(AppPaths::toPath(path).extension());
+	std::transform(ext.begin(), ext.end(), ext.begin(),
+				   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+	return ext == ".glsl" || ext == ".frag" || ext == ".vert" || ext == ".fs" || ext == ".vs" ||
+		   ext == ".isf" || ext == ".toy";
+}
+
+bool isCollectableAsset(const CAssetRef& ref) {
+	switch (ref.kind) {
 	case CAssetRef::Kind::Image:
 	case CAssetRef::Kind::Audio:
 	case CAssetRef::Kind::Video:
@@ -31,13 +40,19 @@ bool isCollectableKind(CAssetRef::Kind kind) {
 	case CAssetRef::Kind::Font:
 		return true;
 	default:
-		return false;
+		return isShaderPath(ref.path);
 	}
 }
 
-/// Package subfolder under data/ for this kind (links/ for media, fonts/ for faces).
-const char* collectSubdir(CAssetRef::Kind kind) {
-	return kind == CAssetRef::Kind::Font ? "fonts" : "links";
+/// Package subfolder under data/ for this ref (fonts/, shaders/, or links/ for media).
+const char* collectSubdir(const CAssetRef& ref) {
+	if (ref.kind == CAssetRef::Kind::Font) {
+		return "fonts";
+	}
+	if (isShaderPath(ref.path)) {
+		return "shaders";
+	}
+	return "links";
 }
 
 fs::path canonicalOrNormal(const fs::path& p) {
@@ -126,7 +141,7 @@ bool collectLinkedAssets(MEcs& ecs, const std::string& packetRoot, std::string* 
 
 	for (auto e : ecs.view<CAssetRef>()) {
 		const auto& ref = ecs.getComponent<CAssetRef>(e);
-		if (!isCollectableKind(ref.kind) || ref.path.empty()) {
+		if (!isCollectableAsset(ref) || ref.path.empty()) {
 			continue;
 		}
 		fs::path src = AppPaths::toPath(ref.path);
@@ -163,7 +178,7 @@ bool collectLinkedAssets(MEcs& ecs, const std::string& packetRoot, std::string* 
 			continue;
 		}
 
-		const char* sub = collectSubdir(ref.kind);
+		const char* sub = collectSubdir(ref);
 		const fs::path outDir = dataDir / sub;
 		fs::path dest;
 		if (const auto known = bySource.find(src); known != bySource.end()) {
