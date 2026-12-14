@@ -136,6 +136,14 @@ void SpatialFrameConversion::applyMesh(ecs::CMesh& mesh) const {
 	for (auto& n : mesh.normals) {
 		n = normal(n);
 	}
+	for (auto& t : mesh.tangents) {
+		const glm::vec3 dir = normal({t.x, t.y, t.z});
+		t.x = dir.x;
+		t.y = dir.y;
+		t.z = dir.z;
+		// Handedness flips with an odd basis change.
+		t.w *= det;
+	}
 	if (flipWinding) {
 		if (!mesh.loopSizes.empty()) {
 			size_t offset = 0;
@@ -161,8 +169,14 @@ void SpatialFrameConversion::applyMesh(ecs::CMesh& mesh) const {
 					if (i + 2 < mesh.texcoords.size()) {
 						std::swap(mesh.texcoords[i + 1], mesh.texcoords[i + 2]);
 					}
+					if (i + 2 < mesh.tangents.size()) {
+						std::swap(mesh.tangents[i + 1], mesh.tangents[i + 2]);
+					}
 				}
 			}
+		}
+		for (auto& t : mesh.tangents) {
+			t.w = -t.w;
 		}
 	}
 	++mesh.revision;

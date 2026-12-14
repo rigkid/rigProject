@@ -53,7 +53,7 @@ SpatialFrameConversion makeFrameConversion(const ecs::CSpatialFrame& from,
 
 /**
  * @brief Convert @p root and its member entities from @p from to @p to.
- * @details Updates transforms, meshes (positions, normals, winding), 3D splines,
+ * @details Updates transforms, meshes (positions, normals, tangents, winding), 3D splines,
  * NURBS surfaces, 3D paths, light range, camera clips/orthoHeight, and any
  * registered codec `convertSpatialFrame` hooks (bind poses, skin inverseBind,
  * animation tracks). When @p includeUnparented is true (single-frame-root
